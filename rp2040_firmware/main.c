@@ -44,6 +44,7 @@
 #include "hardware/sync.h"
 #include "hardware/pio.h"
 #include "hardware/watchdog.h"
+#include "pico/bootrom.h"
 #include "tusb.h"
 #include "sugar_bth.h"
 #include "ws2812.pio.h"
@@ -51,7 +52,7 @@
 //--------------------------------------------------------------------+
 // Configuracion
 //--------------------------------------------------------------------+
-#define FW_VERSION         "4.0.0"
+#define FW_VERSION         "4.0.1"
 
 #define HCI_UART           uart0
 #define HCI_UART_IRQ       UART0_IRQ
@@ -204,10 +205,38 @@ static void log_flush_cdc(void) {
     if (wrote) tud_cdc_write_flush();
 }
 
+// Escribir "bootsel" en el puerto de diagnostico (o abrirlo a 1200 baudios)
+// reinicia el RP2040 en modo grabacion, sin apretar BOOT.
+static void enter_bootsel(void) {
+    dlog("Entrando en modo grabacion (BOOTSEL)...");
+    log_flush_cdc();
+    tud_task();
+    sleep_ms(100);
+    reset_usb_boot(0, 0);
+}
+
 void tud_cdc_rx_cb(uint8_t itf) {
     (void)itf;
-    uint8_t junk[64];
-    while (tud_cdc_available()) tud_cdc_read(junk, sizeof(junk));
+    static const char magic[] = "bootsel";
+    static uint8_t matched;
+    uint8_t buf[64];
+    while (tud_cdc_available()) {
+        uint32_t n = tud_cdc_read(buf, sizeof(buf));
+        for (uint32_t i = 0; i < n; i++) {
+            char c = (char)buf[i];
+            if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+            if (c == magic[matched]) {
+                if (++matched == sizeof(magic) - 1) enter_bootsel();
+            } else {
+                matched = (c == magic[0]) ? 1 : 0;
+            }
+        }
+    }
+}
+
+void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const *coding) {
+    (void)itf;
+    if (coding->bit_rate == 1200) enter_bootsel();
 }
 
 void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts) {
@@ -824,11 +853,14 @@ static void usb_reconnect(void) {
 static void do_recovery(const char *why) {
     st_recoveries++;
     dlog("RECUPERACION #%lu: %s", (unsigned long)st_recoveries, why);
+    bool was_running = (state == ST_RUN);
     state = ST_RECOVER;
     led_update();
 
-    if (usb_started) {
-        tud_disconnect();                  // Linux ve que el adaptador se desenchufo
+    // Si Linux tenia el adaptador funcionando, se "desenchufa" ya. Si el ESP32
+    // ya estaba caido, el USB se queda (diagnostico disponible) hasta que vuelva.
+    if (usb_started && was_running) {
+        tud_disconnect();
         service_wait(50);
     }
 
@@ -843,8 +875,16 @@ static void do_recovery(const char *why) {
         dead_retry_ms *= 2;
         if (dead_retry_ms > RETRY_MAX_MS) dead_retry_ms = RETRY_MAX_MS;
     }
-    service_wait(300);                      // que Linux note la desconexion
-    usb_reconnect();
+    if (!usb_started) {
+        usb_reconnect();
+    } else if (was_running) {
+        service_wait(300);                  // que Linux note la desconexion
+        usb_reconnect();
+    } else if (ok) {
+        tud_disconnect();                   // ESP32 de vuelta: Linux reconfigura todo
+        service_wait(300);
+        usb_reconnect();
+    }
 }
 
 //--------------------------------------------------------------------+
@@ -944,7 +984,7 @@ void tud_umount_cb(void) {
 
 //--------------------------------------------------------------------+
 int main(void) {
-    bool wd_reboot = watchdog_caused_reboot();
+    bool wd_reboot = watchdog_enable_caused_reboot();
     led_init();
     led_update();
     dlog("===== Sugar BT Dongle v" FW_VERSION " (RP2040) =====");
