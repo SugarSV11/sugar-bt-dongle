@@ -13,8 +13,8 @@ Linux (BlueZ) ──USB──> RP2040-Zero ──UART H4 921600 + RTS/CTS──>
 | Dispositivo | Funciona |
 |---|---|
 | Controles, teclados, mouse (clásico y BLE) | ✅ |
-| Audífonos y parlantes: música (A2DP) | ✅ |
-| Audífonos: micrófono y llamadas (HFP/HSP, SCO) | ✅ calidad de llamada telefónica (CVSD 8 kHz) |
+| Audífonos y parlantes: música (A2DP) | ✅ probado con TWS26 (AAC) |
+| Audífonos: micrófono y llamadas (HFP/HSP, SCO) | ✅ probado con TWS26 (CVSD 8 kHz, calidad telefónica) |
 | Celulares, transferencias, etc. | ✅ |
 | Varios a la vez | hasta 7 clásicos + 9 BLE + 3 de audio de llamada |
 

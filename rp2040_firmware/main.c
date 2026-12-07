@@ -52,7 +52,7 @@
 //--------------------------------------------------------------------+
 // Configuracion
 //--------------------------------------------------------------------+
-#define FW_VERSION         "4.0.1"
+#define FW_VERSION         "4.0.2"
 
 #define HCI_UART           uart0
 #define HCI_UART_IRQ       UART0_IRQ
@@ -97,6 +97,8 @@
 #define OP_READ_CLASS          0x0C23
 #define OP_WRITE_CLASS         0x0C24
 #define OP_READ_LOCAL_VERSION  0x1001
+#define OP_READ_VOICE_SETTING  0x0C25
+#define VOICE_16BIT            0x0060   // CVSD, PCM lineal 16 bits (lo normal)
 
 // Tamanos
 #define EVT_MAX            (2 + 255)
@@ -460,7 +462,7 @@ static void request_recovery(const char *why) {
 // Eventos del ESP32: espiar lo necesario antes de pasarlos a Linux.
 // Devuelve false si el evento es nuestro (latido) y no va a Linux.
 //--------------------------------------------------------------------+
-static bool event_inspect(const uint8_t *e, uint16_t len) {
+static bool event_inspect(uint8_t *e, uint16_t len) {
     uint8_t code = e[0];
 
     if (code == EVT_CMD_COMPLETE && len >= 5) {
@@ -473,6 +475,18 @@ static bool event_inspect(const uint8_t *e, uint16_t len) {
                     request_recovery("el ESP32 se reinicio solo (perdio la configuracion)");
             }
             return false;
+        }
+        if (op == OP_READ_VOICE_SETTING && len >= 8 && e[5] == 0) {
+            // btusb elige el ancho del canal de audio segun este valor. El ESP32
+            // reporta 8 bits por defecto, pero las llamadas se arman en 16 bits
+            // (lo pide PipeWire): sin esto Linux abre un canal demasiado angosto
+            // y se pierde la mayor parte del audio del microfono.
+            uint16_t vs = (uint16_t)(e[6] | (e[7] << 8));
+            if (!(vs & 0x0020)) {
+                dlog("Voice setting del ESP32 0x%04X -> se informa 0x%04X a Linux", vs, VOICE_16BIT);
+                e[6] = (uint8_t)(VOICE_16BIT & 0xFF);
+                e[7] = (uint8_t)(VOICE_16BIT >> 8);
+            }
         }
         if (op != 0 && cmd_outstanding) { cmd_outstanding--; cmd_last_progress = now_ms(); }
         return true;
