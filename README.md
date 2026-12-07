@@ -12,7 +12,7 @@ Linux (BlueZ) ──USB──> RP2040-Zero ──UART H4 921600 + RTS/CTS──>
 
 | Dispositivo | Funciona |
 |---|---|
-| Controles, teclados, mouse (clásico y BLE) | ✅ |
+| Controles, teclados, mouse (clásico y BLE) | ✅ probado con teclado BLE "BT5.0 Keyboard" |
 | Audífonos y parlantes: música (A2DP) | ✅ probado con TWS26 (AAC) |
 | Audífonos: micrófono y llamadas (HFP/HSP, SCO) | ✅ probado con TWS26 (CVSD 8 kHz, calidad telefónica) |
 | Celulares, transferencias, etc. | ✅ |
