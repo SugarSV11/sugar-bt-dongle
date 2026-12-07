@@ -1,0 +1,7 @@
+esp32_firmware/.pio/
+esp32_firmware/sdkconfig.esp32dev
+esp32_firmware/sdkconfig.esp32dev.old
+esp32_firmware/managed_components/
+esp32_firmware/dependencies.lock
+rp2040_firmware/build/
+rp2040_firmware/*.uf2
